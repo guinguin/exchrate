@@ -1,26 +1,54 @@
-name: Fetch and Update Exchange Rate
+name: Fetch and Update Exchange Rates
+
 
 on:
   schedule:
-    # Runs at 00:01 UTC every day
-    - cron: '1 0 * * *'
+    # Every 4 hours at :23 (off the busy top of the hour). A late or dropped
+    # run is covered by the next one.
+    - cron: '23 */4 * * *'
   workflow_dispatch:
+
+
+permissions:
+  contents: write
+
+
+concurrency:
+  group: rates
+  cancel-in-progress: false
+
 
 jobs:
   update-file:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Fetch data from API
-        run: |
-          curl 'https://v6.exchangerate-api.com/v6/93315829e958c3a4a06044ed/latest/USD' > latest_usd.yaml
 
-      - name: Commit and push file
+      - name: Build rates from Frankfurter
+        # Exits non-zero (and leaves the file untouched) on any bad response.
+        run: python3 scripts/build_rates.py latest_usd.yaml
+
+
+      - name: Commit and push if changed
+        id: commit
         run: |
-          git config --global user.name "guinguin"
-          git config --global user.email "imbauser@gmail.com"
+          git config user.name "exchrate-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add latest_usd.yaml
-          git commit -m "chore: Update latest USD exchange rates" || exit 0
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "chore: Update latest USD exchange rates"
           git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+
+      - name: Purge jsDelivr cache
+        if: steps.commit.outputs.changed == 'true'
+        continue-on-error: true
+        run: curl -fsS "https://purge.jsdelivr.net/gh/guinguin/exchrate@main/latest_usd.yaml"
