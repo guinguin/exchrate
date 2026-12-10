@@ -3,10 +3,10 @@ name: Fetch and Update Exchange Rates
 
 on:
   schedule:
-    # Every 4 hours at :23 (off the busy top of the hour). Renamed from
-    # update-data.yml so GitHub registers a fresh schedule. A late or dropped
-    # run is covered by the next one.
-    - cron: '23 */4 * * *'
+    # Once per weekday, after the ECB publishes (~16:00 CET/CEST).
+    # GitHub cron is UTC: 15:30 UTC = 16:30 CET (winter) / 17:30 CEST (summer),
+    # so it always runs after publication without needing DST handling.
+    - cron: '30 15 * * 1-5'
   workflow_dispatch:
 
 
