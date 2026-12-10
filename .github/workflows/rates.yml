@@ -3,9 +3,10 @@ name: Fetch and Update Exchange Rates
 
 on:
   schedule:
-    # Every 4 hours at :17 (off the busy top of the hour). A late or dropped
+    # Every 4 hours at :23 (off the busy top of the hour). Renamed from
+    # update-data.yml so GitHub registers a fresh schedule. A late or dropped
     # run is covered by the next one.
-    - cron: '17 */4 * * *'
+    - cron: '23 */4 * * *'
   workflow_dispatch:
 
 
