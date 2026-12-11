@@ -3,14 +3,13 @@ name: Fetch and Update Exchange Rates
 
 on:
   schedule:
-    # Every 4 hours, every day. The Frankfurter v2 blend changes during the day
-    # as each central bank publishes. Separate daily lines, the same form as the
-    # old daily cron that fired reliably. Minute 17 avoids the congested top of the hour.
+    # Restart backup only. GitHub's cron is best effort and was dropping runs.
+    # The real cadence is the self-chaining "next" job below (every 4 hours).
     - cron: '17 0 * * *'
     - cron: '17 4 * * *'
     - cron: '17 8 * * *'
     - cron: '17 12 * * *'
-    - cron: '17 16 * * *'   # after ECB (~15:00 UTC) and BOI
+    - cron: '17 16 * * *'
     - cron: '17 20 * * *'
   workflow_dispatch:
 
@@ -19,15 +18,13 @@ permissions:
   contents: write
 
 
-concurrency:
-  group: rates
-  cancel-in-progress: false
-
-
 jobs:
   update-file:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    concurrency:
+      group: rates-update
+      cancel-in-progress: false
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -58,3 +55,46 @@ jobs:
         if: steps.commit.outputs.changed == 'true'
         continue-on-error: true
         run: curl -fsS "https://purge.jsdelivr.net/gh/guinguin/exchrate@main/latest_usd.yaml"
+
+
+  next:
+    # Schedules the next run ~4 hours later without relying on cron.
+    # The environment "rate-timer" must have a 240 minute wait timer; the job
+    # sits in "waiting" (free) until then, then dispatches this workflow again.
+    needs: update-file
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: rate-timer
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Safety check - was the wait timer really applied?
+        run: |
+          started=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          elapsed=$(( $(date +%s) - $(date -d "$started" +%s) ))
+          echo "Run started $started, $elapsed s ago"
+          if [ "$elapsed" -lt 10800 ]; then
+            echo "::error::Less than 3h since run start. Environment 'rate-timer' has no 240 minute wait timer; refusing to chain (would loop)."
+            exit 1
+          fi
+
+
+      - name: Dispatch next run unless another one is already pending
+        run: |
+          pending=0
+          for s in queued in_progress waiting; do
+            n=$(gh run list --workflow rates.yml --status "$s" --json databaseId \
+                --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID)] | length")
+            pending=$(( pending + n ))
+          done
+          if [ "$pending" -gt 0 ]; then
+            echo "Another run is already pending ($pending), not dispatching."
+            exit 0
+          fi
+          gh workflow run rates.yml --ref main
+          echo "Dispatched next run."
