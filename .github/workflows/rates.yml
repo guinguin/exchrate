@@ -3,10 +3,15 @@ name: Fetch and Update Exchange Rates
 
 on:
   schedule:
-    # Once per weekday, after the ECB publishes (~16:00 CET/CEST).
-    # GitHub cron is UTC: 15:30 UTC = 16:30 CET (winter) / 17:30 CEST (summer),
-    # so it always runs after publication without needing DST handling.
-    - cron: '30 15 * * 1-5'
+    # Every 4 hours, every day. The Frankfurter v2 blend changes during the day
+    # as each central bank publishes. Separate daily lines, the same form as the
+    # old daily cron that fired reliably. Minute 17 avoids the congested top of the hour.
+    - cron: '17 0 * * *'
+    - cron: '17 4 * * *'
+    - cron: '17 8 * * *'
+    - cron: '17 12 * * *'
+    - cron: '17 16 * * *'   # after ECB (~15:00 UTC) and BOI
+    - cron: '17 20 * * *'
   workflow_dispatch:
 
 
