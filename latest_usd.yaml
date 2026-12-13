@@ -1,9 +1,9 @@
 {
  "result": "success",
  "provider": "https://frankfurter.dev",
- "time_last_update_unix": 1797086054,
- "time_last_update_utc": "Sat, 12 Dec 2026 14:34:14 +0000",
- "time_next_update_unix": 1797100454,
+ "time_last_update_unix": 1797120859,
+ "time_last_update_utc": "Sun, 13 Dec 2026 00:14:19 +0000",
+ "time_next_update_unix": 1797135259,
  "rates_date": "2026-12-12",
  "base_code": "USD",
  "conversion_rates": {
