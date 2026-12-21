@@ -21,7 +21,7 @@ permissions:
 jobs:
   update-file:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     concurrency:
       group: rates-update
       cancel-in-progress: false
@@ -55,6 +55,45 @@ jobs:
         if: steps.commit.outputs.changed == 'true'
         continue-on-error: true
         run: curl -fsS "https://purge.jsdelivr.net/gh/guinguin/exchrate@main/latest_usd.yaml"
+
+
+      # The chart history for the Dollaro app. It never fails the run: the rates above are already
+      # published, and a missing history only means the chart keeps showing yesterday's.
+      # It rebuilds once per day (it skips itself when history/meta.json already has today's rates date).
+      - name: Build history files
+        id: history
+        continue-on-error: true
+        timeout-minutes: 8
+        run: python3 scripts/build_history.py
+
+
+      - name: Commit and push history if changed
+        id: history_commit
+        if: steps.history.outcome == 'success'
+        continue-on-error: true
+        run: |
+          git config user.name "exchrate-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add history
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No history changes to commit"
+            exit 0
+          fi
+          git diff --cached --name-only > /tmp/history_changed.txt
+          git commit -m "chore: Update rate history"
+          git pull --rebase --autostash origin main
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+
+      - name: Purge jsDelivr cache for history
+        if: steps.history_commit.outputs.changed == 'true'
+        continue-on-error: true
+        run: |
+          # Best effort, a few at a time. Without it jsDelivr still refreshes a branch URL within hours.
+          xargs -a /tmp/history_changed.txt -P 6 -I{} \
+            curl -fsS -o /dev/null --max-time 20 "https://purge.jsdelivr.net/gh/guinguin/exchrate@main/{}" || true
 
 
   next:
